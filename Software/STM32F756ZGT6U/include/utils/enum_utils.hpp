@@ -23,9 +23,7 @@ constexpr auto to_underlying(E e)
  * @tparam E Enumeration type.
  */
 template<typename E>
-concept RegisterEnum =
-  std::is_enum_v<E> && 
-  std::same_as<std::underlying_type_t<E>, std::uint32_t>;
+concept RegisterEnum = std::is_enum_v<E> && std::same_as<std::underlying_type_t<E>, std::uint32_t>;
 
 /**
  * @brief Performs a bitwise OR between two enumeration values.
@@ -307,3 +305,125 @@ constexpr std::underlying_type_t<E> operator~(const E lhs)
 {
   return ~to_underlying(lhs);
 }
+
+/**
+ * @brief Compares an enumeration value with an unsigned integer.
+ *
+ * @tparam E Enumeration type with a std::uint32_t underlying type.
+ * @param lhs Enumeration value.
+ * @param rhs Unsigned integer.
+ * @return True when the underlying value of @p lhs is greater than @p rhs.
+ */
+template<RegisterEnum E>
+constexpr bool operator>(E lhs, std::uint32_t rhs)
+{
+  return to_underlying(lhs) > rhs;
+}
+
+/**
+ * @brief Compares an unsigned integer with an enumeration value.
+ *
+ * @tparam E Enumeration type with a std::uint32_t underlying type.
+ * @param lhs Unsigned integer.
+ * @param rhs Enumeration value.
+ * @return True when @p lhs is greater than the underlying value of @p rhs.
+ */
+template<RegisterEnum E>
+constexpr bool operator>(std::uint32_t lhs, E rhs)
+{
+  return lhs > to_underlying(rhs);
+}
+
+/**
+ * @brief Compares two enumeration values by their underlying integral values.
+ *
+ * @tparam E1 Left-hand enumeration type.
+ * @tparam E2 Right-hand enumeration type.
+ * @param lhs Left-hand enumeration value.
+ * @param rhs Right-hand enumeration value.
+ * @return True when the underlying value of @p lhs is greater than that of @p rhs.
+ */
+template<RegisterEnum E1, RegisterEnum E2>
+constexpr bool operator>(E1 lhs, E2 rhs)
+{
+  return to_underlying(lhs) > to_underlying(rhs);
+}
+
+/**
+ * @brief Concept that ensures that @tp E is from an enum of underlying type uint64_t.
+ * 
+ * @tparam E Enumeration type.
+ */
+ template<typename E>
+ concept RegisterEnum64 = std::is_enum_v<E> && std::same_as<std::underlying_type_t<E>, std::uint64_t>;
+
+/**
+ * @brief Performs a bitwise OR between an enumeration value and a uint64_t value.
+ *
+ * @tparam E Enumeration type with a std::uint64_t underlying type.
+ * @param lhs Enumeration value.
+ * @param rhs uint64_t value.
+ * @return The bitwise OR of @p lhs and @p rhs.
+ */
+ template<RegisterEnum64 E1, RegisterEnum64 E2>
+constexpr std::uint64_t operator|(E1 lhs, E2 rhs)
+{
+  return to_underlying(lhs) | to_underlying(rhs);
+}
+
+/**
+ * @brief Performs a bitwise OR between an enumeration value and a uint64_t value.
+ *
+ * @tparam E Enumeration type with a std::uint64_t underlying type.
+ * @param lhs Enumeration value.
+ * @param rhs uint64_t value.
+ * @return The bitwise OR of @p lhs and @p rhs.
+ */
+ template<RegisterEnum64 E>
+constexpr std::uint64_t operator|(std::uint64_t lhs, E rhs)
+{
+  return lhs | to_underlying(rhs);
+}
+
+
+/**
+ * @brief Performs a bitwise OR between an enumeration value and a uint64_t value.
+ *
+ * @tparam E Enumeration type with a std::uint64_t underlying type.
+ * @param lhs Enumeration value.
+ * @param rhs uint64_t value.
+ * @return The bitwise OR of @p lhs and @p rhs.
+ */
+ template<RegisterEnum64 E>
+constexpr std::uint64_t operator | (E lhs, std::uint64_t rhs)
+{
+  return to_underlying(lhs) | rhs;
+}
+
+///**
+// * @brief Performs a bitwise AND between an enumeration value and a uint32_t value.
+// *
+// * @tparam E Enumeration type with a std::uint32_t underlying type.
+// * @param lhs Enumeration value.
+// * @param rhs uint32_t value.
+// * @return The bitwise AND of @p lhs and @p rhs.
+// */
+//template<RegisterEnum E>
+//constexpr std::uint32_t operator& (E lhs, std::uint32_t rhs)
+//{
+//  return to_underlying(lhs) & rhs;
+//}
+//
+///**
+// * @brief Performs a bitwise AND between an enumeration value and a uint32_t value.
+// *
+// * @tparam E Enumeration type with a std::uint32_t underlying type.
+// * @param lhs uint32_t value.
+// * @param rhs Enumeration value.
+// * @return The bitwise AND of @p lhs and @p rhs.
+// */
+//template<RegisterEnum E>
+//constexpr std::uint32_t operator& (std::uint32_t lhs, E rhs)
+//{
+//  return lhs & to_underlying(rhs);
+//}
