@@ -61,7 +61,7 @@ namespace usart {
     
     private:
 
-      /** Registers to manipulate the USART */
+      /** Registers to manipulate the USART peripheral.*/
       volatile USART_REGS* usart_regs_;
   };
     
