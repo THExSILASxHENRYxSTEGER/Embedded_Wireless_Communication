@@ -52,7 +52,7 @@ namespace addresses
   constexpr std::uint32_t NVIC = 0xE000E100;
 
   /**
-   * @brief RCC physical hardware regsiter Address
+   * @brief RCC physical hardware regsiter address
    */
   constexpr std::uint32_t RCC = 0x40023800;
 
@@ -67,5 +67,11 @@ namespace addresses
   constexpr std::uint32_t USART6 = 0x40011400;
   constexpr std::uint32_t UART7  = 0x40007800;
   constexpr std::uint32_t UART8  = 0x40007C00;
+
+  /**
+   * @brief USB physical hardware register addresses
+   */
+  constexpr std::uint32_t USB_OTG_FS = 0x50000000;
+  constexpr std::uint32_t USB_OTG_HS = 0x40040000;
 
 }
