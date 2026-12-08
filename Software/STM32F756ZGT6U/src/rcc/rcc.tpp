@@ -5,12 +5,7 @@
 #include "rcc/rcc_bits.hpp"
 
 namespace rcc {
-
-  RCC::RCC(const std::uint32_t rcc_address)
-  :
-    rcc_regs_(reinterpret_cast<volatile RCC_REGS*>(rcc_address))
-  {}
-
+  
   template<typename P>
   requires (
     std::same_as<P, RCC_AHB1ENR> || 

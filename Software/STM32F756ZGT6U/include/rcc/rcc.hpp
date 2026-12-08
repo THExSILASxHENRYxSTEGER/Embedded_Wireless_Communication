@@ -49,6 +49,13 @@ namespace rcc
       void peripheral_clk_enable(P peripheral);
 
       /**
+       * @brief Enables the PLL.
+       *
+       * Enables the PLL and blocks till the PLL is ready.
+      */
+      void enable_PLL();
+
+      /**
        * @brief Default destruction of the RCC object.
        */
       ~RCC() = default;
