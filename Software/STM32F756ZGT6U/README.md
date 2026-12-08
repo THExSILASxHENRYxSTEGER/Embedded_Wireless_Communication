@@ -10,17 +10,11 @@ Finally, the data is sent to the nRF52840 via SPI.
 
 # To Compile the and Link the image to flash:
 
-docker run --rm -it \
-    -v $(pwd):/app \
-    stm32-builder \
-    make
+docker run --rm -it -v $(pwd):/app stm32-builder make
 
 # To delete the build folder
 
-docker run --rm -it \
-    -v $(pwd):/app \
-    stm32-builder \
-    make clean
+docker run --rm -it -v $(pwd):/app stm32-builder make clean
 
 # To Flash the application onto the stm32f756:
 
