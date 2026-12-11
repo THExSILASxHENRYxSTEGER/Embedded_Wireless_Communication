@@ -936,6 +936,7 @@ namespace usb
    */
    namespace TRANSFERSIZE
    {
+    constexpr std::uint32_t EMPTY = 0;
     constexpr std::uint32_t SETUP = 8;
     constexpr std::uint32_t INTERRUPT_IN = 8;
     constexpr std::uint32_t CONTROL_IN = 0;
