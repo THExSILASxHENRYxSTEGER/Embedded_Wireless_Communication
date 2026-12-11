@@ -290,12 +290,12 @@ extern "C"
     src = &_sidata;
     dst = &_sdata;
     while (dst < &_edata)
-        *dst++ = *src++;
+      *dst++ = *src++;
 
     /** Zero initialize BSS */
     dst = &_sbss;
     while (dst < &_ebss)
-        *dst++ = 0;
+      *dst++ = 0;
 
     /** Call all global C++ constructors */
     __libc_init_array();
