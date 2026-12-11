@@ -125,11 +125,11 @@ namespace usb
       );
 
       /**
-       * @brief Perform a setup transaction on a specific USB channel.
+       * @brief Write the FIFO of a specific USB channel.
        *
-       * Perform the setup transaction as per USB Revision 2.0 
+       * Write the FIFO of a specific USB channel as per RM0385 Rev 9 in figure 464 on page 1456.
        */
-      bool setup_transaction(USB_CHANNEL ch);
+      bool write_FIFO(USB_CHANNEL ch, std::uint32_t* data, std::uint32_t size);
 
       /**
        * @brief Read the FIFO of a specific USB channel.
@@ -137,6 +137,20 @@ namespace usb
        * Read the FIFO of a specific USB channel as per RM0385 Rev 9 in figure 465 on page 1457.
        */
       GRXSTSP read_FIFO(USB_CHANNEL ch);
+
+      /**
+       * @brief Clear the HCINT interrupt of a specific USB channel.
+       *
+       * Clear the HCINT interrupt of a specific USB channel by setting the rc_w1 bits.
+       */
+      void clear_hcint(USB_CHANNEL ch);
+
+      /**
+       * @brief Perform a setup transaction on a specific USB channel.
+       *
+       * Perform the setup transaction as per USB Revision 2.0 
+       */
+      bool setup_transaction(USB_CHANNEL ch);
 
   };
 

@@ -287,37 +287,36 @@ namespace usb
     return true;
   }
 
-  bool USB::setup_transaction(USB_CHANNEL ch)
+  bool USB::write_FIFO(USB_CHANNEL ch, std::uint32_t* data, std::uint32_t size)
   {
-    // Initialize an empty setup packet words 0 and 1
-    volatile std::uint32_t request_word_0 = EMPTY_REQUEST_WORD;
-    volatile std::uint32_t request_word_1 = EMPTY_REQUEST_WORD;
-    
-    // Create the first word of the setup packet to send in nonperiodic FIFO
-    set_bits(
-      request_word_0,
-      bmRequestType::GetDevice | bRequest::GetDescriptor | DescriptorType::Device 
-    );
-    // Create the second word of the setup packet to send in nonperiodic FIFO
-    set_bits(request_word_1, wLenghtConsts::MIN);
-
     // The start of the channel fifo
     volatile std::uint32_t* ch_fifo_start = reinterpret_cast<volatile std::uint32_t*>(
       addresses::USB_OTG_FS + OFFSET::FIFO + ch * OFFSET::FIFO
     );
-    
-    // Write the setup packet words to the correct fifo offset
-    *ch_fifo_start = request_word_0;
-    *ch_fifo_start = request_word_1;
 
+    for(std::uint32_t i = 0; i < size; i++)
+    {
+      *ch_fifo_start = data[i];
+    }
+  
     // Compile and Check for XFRC (and ACK) in OTG_HCINT0 for arrival of the setup packet
     while (
       !test_bits(
         usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT, 
         OTG_HCINT::XFRC | OTG_HCINT::ACK
       )
-    );
-
+    )
+    {
+      // Return failure if a transaction error occurs
+      if(
+        test_bits(
+          usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT, 
+          OTG_HCINT::TXERR
+        )
+      )
+        return false;
+    }
+  
     return true;
   }
 
@@ -329,11 +328,16 @@ namespace usb
     if(!test_bits(usb_regs->OTG_GINTSTS, OTG_GINTSTS::RXFLVL))
       return data;
 
+    // Get the FIFO status from the GRXSTSP register
     std::uint32_t fifo_status = usb_regs->OTG_GRXSTSP;
 
+    // Get the channel number 
     data.CHNUM  = fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::CHNUM_MASK);
+    // Get the number of bytes
     data.NBYTES = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::BCNT_MASK)) >> global_vars::FOUR;
+    // Get the data PID
     data.DPID   = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::DPID_MASK)) >> global_vars::FIFTEEN;
+    // Get the packet status
     data.PKTSTS = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::PKTSTS_MASK)) >> global_vars::SEVENTEEN;
 
     // The start of the channel fifo
@@ -341,17 +345,50 @@ namespace usb
       addresses::USB_OTG_FS + OFFSET::FIFO + ch * OFFSET::FIFO
     );
 
+    // Get the number of words to read, if the number of bytes is not divisible by 4, add 1 to the number of words
     std::uint32_t words_read = data.NBYTES / global_vars::FOUR;
     if(data.NBYTES % global_vars::FOUR != 0)
       words_read++;
 
+    // Read the words from the channel fifo
     for(std::uint32_t i = 0; i < words_read; i++)
     {
       // read/pop the upper most value of the channels fifo
       data.bytes[i] = *ch_fifo_start;
     }
 
+    // Orientate around the 
+    //// Keep popping the FIFO until it is empty
+    //while (
+    //  test_bits(usb_regs->OTG_GINTSTS, OTG_GINTSTS::RXFLVL)
+    //)
+    //{
+    //  std::uint32_t fifo_status = usb_regs->OTG_GRXSTSP;
+    //}
+
     return data;
+  }
+
+  void USB::clear_hcint(USB_CHANNEL ch)
+  {
+    set_bits(
+      usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT,
+      OTG_HCINT::XFRC | OTG_HCINT::CHH | OTG_HCINT::AHBERR | OTG_HCINT::STALL | OTG_HCINT::NAK | OTG_HCINT::ACK | OTG_HCINT::NYET | OTG_HCINT::TXERR | OTG_HCINT::BBERR | OTG_HCINT::FRMOR | OTG_HCINT::DTERR
+    );
+  }
+
+  bool USB::setup_transaction(USB_CHANNEL ch)
+  {
+    // Initialize an empty setup packet words 0 and 1
+    std::uint32_t request_words[global_vars::TWO] = {EMPTY_REQUEST_WORD, EMPTY_REQUEST_WORD};
+    
+    // Create the first word of the setup packet to send in nonperiodic FIFO
+    request_words[global_vars::ZERO] = bmRequestType::GetDevice | bRequest::GetDescriptor | DescriptorType::Device; 
+    
+    // Create the second word of the setup packet to send in nonperiodic FIFO
+    request_words[global_vars::ONE] = static_cast<std::uint32_t>(wLenghtConsts::MIN);
+
+    return write_FIFO(ch, request_words, global_vars::TWO);
   }
 
   void USB::connect_to_keyboard()
@@ -373,23 +410,37 @@ namespace usb
       ENDPOINT_DIRECTION::IN, ENDPOINT_TYPE::CONTROL, DEVICE_ADDRESS::ZERO
     );
 
+    // Wait for the setup response to be received
     basic_timer_.wait_for(
       DELAY::FS::RESET, 
       basic_timer::DURATION::MILLI_SECONDS
     );
 
+    // Read the setup response from the FIFO
     USB::GRXSTSP setup_response = read_FIFO(USB_CHANNEL::CH_1);
-
 
     // Standard Device Descriptor byte 
     std::uint32_t max_pckt_sz = setup_response.bytes[global_vars::ONE] >> global_vars::TWENTY_FOUR;
 
-    // TODO: Send the setup packet to the correct fifo offset 
-    // and given the results configure other channels
+    // Clear the HCINT interrupts for new packet transfers
+    clear_hcint(USB_CHANNEL::CH_0);
+    clear_hcint(USB_CHANNEL::CH_1);
 
-    // Initialize the interrupt in channel
-    //init_channel(USB_CHANNEL::CH_2, /* ... */);
+    // Send empty packet to finalize the setup transaction
+    init_channel(
+      USB_CHANNEL::CH_0, TRANSFERSIZE::EMPTY, PACKETCOUNT::MIN, 
+      DATA_PID::DATA1, max_pckt_sz, EPNUMBER::ZERO, 
+      ENDPOINT_DIRECTION::OUT, ENDPOINT_TYPE::CONTROL, DEVICE_ADDRESS::ZERO
+    );
 
+    // Clear the HCINT interrupts for new packet transfers
+    clear_hcint(USB_CHANNEL::CH_0);
+
+    // TODO: Do the set address request
+    
   }
 
 }
+
+
+// !!! TODO: FINISH the fifo read bookkeeping properly
