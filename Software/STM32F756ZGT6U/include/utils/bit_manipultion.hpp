@@ -11,10 +11,10 @@
 #include "utils/enum_utils.hpp"
 
 /**
- * @brief Analogue of |= on regular unsigned 32 bit registers.
+ * @brief Analogue of |= on a volatile unsigned 32 bit registers.
  *
- * @param reg The register to be manipulated.
- * @param bits The bits to be set.
+ * @param reg The The volatile unsigned 32 bit register to be manipulated.
+ * @param bits The unsigned 32 bit bits to be set.
  */
 inline void set_bits(volatile std::uint32_t& reg, std::uint32_t bits)
 {
@@ -24,14 +24,37 @@ inline void set_bits(volatile std::uint32_t& reg, std::uint32_t bits)
 /**
  * @brief Analogue of |= on enum type registers.
  *
- * @param reg The enum type register to be manipulated.
- * @param bits The bits to be set.
+ * @param reg The volatile unsigned 32 bit register to be manipulated.
+ * @param bits The enum type bits to be set.
  */
 template<RegisterEnum E>
 inline void set_bits(volatile std::uint32_t& reg, E bits)
 {
   reg = reg | to_underlying(bits);
 }
+
+/**
+ * @brief Analogue of |= on an non-volatile unsigned 32 bit registers.
+ *
+ * @param reg The The unsigned 32 bit register to be manipulated.
+ * @param bits The unsigned 32 bit bits to be set.
+ */
+ inline void set_bits(std::uint32_t& reg, std::uint32_t bits)
+ {
+   reg = reg | bits;
+ }
+ 
+/**
+ * @brief Analogue of |= on enum type registers.
+ *
+ * @param reg The non-volatile unsigned 32 bit register to be manipulated.
+ * @param bits The enum type bits to be set.
+ */
+ template<RegisterEnum E>
+ inline void set_bits(std::uint32_t& reg, E bits)
+ {
+   reg = reg | to_underlying(bits);
+ }
 
 /**
  * @brief Analogue of |= on regular unsigned 64 bit registers.
