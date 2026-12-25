@@ -22,6 +22,17 @@
   constexpr std::uint32_t GPIO_PORT_1 = 0x50000300;
 
   /**
+   * @brief NVIC cortex M7 physical hardware register addresses
+   * 
+   */
+   constexpr std::uint32_t NVIC = 0xE000E100;
+
+  /**
+   * @brief RADIO physical hardware register addresses
+   */
+   constexpr std::uint32_t RADIO = 0x40001000;
+
+  /**
    * @brief UART physical hardware register addresses
    */
   constexpr std::uint32_t UART = 0x40002000;
@@ -31,10 +42,5 @@
    */
   constexpr std::uint32_t UARTE_0 = 0x40002000;
   constexpr std::uint32_t UARTE_1 = 0x40028000;
-   
-  /**
-   * @brief RADIO physical hardware register addresses
-   */
-  constexpr std::uint32_t RADIO = 0x40001000;
 
 }
