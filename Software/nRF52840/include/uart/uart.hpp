@@ -1,6 +1,8 @@
 #pragma once
 
 #include "global/addresses.hpp"
+#include "global/global_vars.hpp"
+#include "input_buffer/input_buffer.hpp"
 #include "uart/uart_regs.hpp"
 #include "uart/uart_bits.hpp"
 
@@ -37,6 +39,15 @@ namespace uart
        */
       void send_string(input_buffer::INPUT_BUFFER<global_vars::MAX_INPUT_LEN>& ib);
 
+      /** @brief Enable the RXDRDY interrupt and start the receiver. */
+      void enable_receiver();
+
+      /** @brief Read a byte from the UART FIFO into the input buffer.
+       *  @param ib The input buffer to store the received byte in.
+       *  @return true if the terminating '\0' was received, false otherwise.
+       */
+      bool recv_byte(input_buffer::INPUT_BUFFER<global_vars::MAX_INPUT_LEN>& ib);
+
       /** @brief Destructor. */
       ~UART() = default;
 
@@ -45,11 +56,6 @@ namespace uart
       /** @brief The UART peripheral registers to manipulate. */
       volatile UART_REGS* uart_regs_;
       
-      /** @brief Read a byte from the UART FIFO.
-       *  @param byte The byte to receive.
-       */
-      void recv_byte(std::uint8_t byte);
-
       /** @brief Push a byte into the UART FIFO.
        *  @param byte The byte to send.
        */

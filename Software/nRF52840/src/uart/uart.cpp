@@ -33,9 +33,6 @@ namespace uart
     set_bits(uart_regs_->PSEL_RXD, rx_pin | rx_port);
     clear_bits(uart_regs_->PSEL_RXD, UART_PSEL_CONNECT::CONNECTED);
 
-    // Enable TX and RX interrupts
-    set_bits(uart_regs_->INTENSET, UART_INTEN::RXDRDY | UART_INTEN::TXDRDY);
-
     // Enable the UART
     set_bits(uart_regs_->ENABLE, UART_ENABLE::ENABLED);
   }
@@ -84,7 +81,40 @@ namespace uart
     set_bits(uart_regs_->TASKS_STOPTX, UART_TASK::TRIGGER);
   }
 
-  void UART::recv_byte(std::uint8_t byte)
-  {}
+  void UART::enable_receiver()
+  {
+    // Enable RX interrupts
+    set_bits(uart_regs_->INTENSET, UART_INTEN::RXDRDY);
+
+    // Start the RX task
+    set_bits(uart_regs_->TASKS_STARTRX, UART_TASK::TRIGGER);
+  }
+
+  bool UART::recv_byte(
+    input_buffer::INPUT_BUFFER<global_vars::MAX_INPUT_LEN>& ib
+  )
+  {
+    // Wait for the RXDRDY event
+    while(!test_bits(uart_regs_->EVENTS_RXDRDY, UART_EVENT::GENERATED));
+
+    // Clear the RXDRDY event
+    clear_bits(uart_regs_->EVENTS_RXDRDY, UART_EVENT::GENERATED);
+
+    // Get the byte
+    char c = static_cast<char>(uart_regs_->RXD);
+
+    // Check if the byte is the end of the string
+    if (c == '\0')
+    {
+      // The transfer is complete
+      return true;
+    } else {
+      // Push the byte into the input buffer
+      ib.push_back(c);
+    }
+
+    // The transfer is not complete
+    return false;
+  }
 
 }
