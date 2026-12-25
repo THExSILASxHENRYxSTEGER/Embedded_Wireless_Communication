@@ -1,3 +1,6 @@
+#include "uart/uart.hpp"
+#include "input_buffer/input_buffer.hpp"
+
 #include <stdint.h>
 
 /** Ensure C linkage for vector table and handlers */
@@ -46,7 +49,7 @@ extern "C"
    void SysTick_Handler(void)                 __attribute__((weak, alias("Default_Handler")));
    void CLOCK_POWER_GPIO_Handler(void)        __attribute__((weak, alias("Default_Handler")));
    void RADIO_Handler(void)                   __attribute__((weak, alias("Default_Handler")));
-   void UART_Handler(void)                    __attribute__((weak, alias("Default_Handler")));
+   void UART_Handler(void);
    void SPI0_TWI0_Handler(void)               __attribute__((weak, alias("Default_Handler")));
    void SPI1_TWI1_Handler(void)               __attribute__((weak, alias("Default_Handler")));
    void NFCT_Handler(void)                    __attribute__((weak, alias("Default_Handler")));
@@ -176,8 +179,8 @@ extern "C"
    * Call __libc_init_array to construct all global objects.
    * Finally, enter main.
    */
-   void Reset_Handler(void)
-   {
+  void Reset_Handler(void)
+  {
     uint32_t *src;
     uint32_t *dst;
  
@@ -200,7 +203,17 @@ extern "C"
  
     /** Infinite loop if main returns */
     while (1);
-   }
+  }
+
+  void UART_Handler(void)
+  {
+    bool transfer_complete = uart::uart.recv_byte(input_buffer::ib);
+    if (transfer_complete)
+    {
+      uart::uart.send_string(input_buffer::ib);
+      input_buffer::ib.clear();
+    }
+  }
 
   void Default_Handler(void)
   {
