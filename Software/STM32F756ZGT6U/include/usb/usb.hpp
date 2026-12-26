@@ -26,12 +26,9 @@ namespace usb
       /**
        * @brief Connect to the keyboard device.
        *
-       * Initiallize three channels for connection and data transfer.
-       * Firstly, one control setup channel for a SETUP transaction. 
-       * Secondly, one Interrupt IN channel for data transfer.
-       * Thirdly, one control OUT channel for status transfer.
+       * 
        */
-      void connect_to_keyboard();
+      bool connect_to_keyboard();
     
       ~USB() = default;
 
@@ -46,7 +43,7 @@ namespace usb
       basic_timer::BasicTimer& basic_timer_;
 
       /** Connected device speed state based on the USB_SPEED namespace, -1 if unknown*/
-      std::int32_t connected_device_speed = -1;
+      std::int32_t connected_device_speed_ = -1;
 
 
       // Types:
@@ -54,10 +51,8 @@ namespace usb
       // Struct to pass the read data from a OTG_GRXSTSP register and the following FIFO data
       struct GRXSTSP
       {
-        std::uint32_t CHNUM;
-        std::uint32_t NBYTES;
+        std::uint32_t TRANSFER_NBYTES;
         std::uint32_t DPID;
-        std::uint32_t PKTSTS;
         std::array<std::uint32_t, MAX_PACKET_SIZE::FS> bytes;
 
         // Default ctor/dtor
@@ -136,7 +131,7 @@ namespace usb
        *
        * Read the FIFO of a specific USB channel as per RM0385 Rev 9 in figure 465 on page 1457.
        */
-      GRXSTSP read_FIFO(USB_CHANNEL ch);
+      bool read_FIFO(USB_CHANNEL ch, GRXSTSP& data);
 
       /**
        * @brief Clear the HCINT interrupt of a specific USB channel.
@@ -151,6 +146,13 @@ namespace usb
        * Perform the setup transaction as per USB Revision 2.0 
        */
       bool setup_transaction(USB_CHANNEL ch);
+
+      /**
+       * @brief Perform a set address transaction on a specific USB channel.
+       *
+       * Perform the set address transaction as per USB Revision 2.0 
+       */
+      bool set_address_transaction(USB_CHANNEL ch);
 
   };
 

@@ -61,6 +61,11 @@ namespace usb
       OTG_HPRT::PRST,
       OTG_HPRT::PENA | OTG_HPRT::PCDET | OTG_HPRT::PENCHNG | OTG_HPRT::POCCHNG
     );
+    // Wait for n (depending on device type) milliseconds for the port reset to complete
+    basic_timer_.wait_for(
+      is_hs ? DELAY::HS::RESET : DELAY::FS::RESET, 
+      basic_timer::DURATION::MILLI_SECONDS
+    );
   } 
 
   void USB::otg_host_init()
@@ -89,8 +94,8 @@ namespace usb
     // Wait until port enable to take effect
     while (!test_bits(usb_regs->OTG_HPRT, OTG_HPRT::PENCHNG));
 
-    // Get the port speed
-    std::uint32_t port_speed = 
+    // Get the speed of the device the port is connected to
+    connected_device_speed_ = 
       test_bits(usb_regs->OTG_HPRT, OTG_HPRT::PSPD0) * global_vars::BIT_0 | 
       test_bits(usb_regs->OTG_HPRT, OTG_HPRT::PSPD1) * global_vars::BIT_1;
 
@@ -98,7 +103,7 @@ namespace usb
     clear_bits(usb_regs->OTG_HFIR, global_vars::INV_HALF_REG);
 
     // Set the frame interval based on the port speed
-    if (port_speed == USB_SPEED::LOW_SPEED)
+    if (connected_device_speed_ == USB_SPEED::LOW_SPEED)
     {
       // Set the frame interval for low speed
       set_bits(usb_regs->OTG_HFIR, OTG_HFIR::FRIVL_LS);
@@ -106,7 +111,7 @@ namespace usb
       set_bits(usb_regs->OTG_HCFG, OTG_HCFG::FSLSPCS1);
       clear_bits(usb_regs->OTG_HCFG, OTG_HCFG::FSLSPCS0);
     } else  {
-      if (port_speed == USB_SPEED::FULL_SPEED) {
+      if (connected_device_speed_ == USB_SPEED::FULL_SPEED) {
         // Set the frame interval for full speed
         set_bits(usb_regs->OTG_HFIR, OTG_HFIR::FRIVL_FS);
       } else {
@@ -119,10 +124,10 @@ namespace usb
     }
 
     // Set the port speed
-    set_bits(usb_regs->OTG_HCFG, port_speed);
+    set_bits(usb_regs->OTG_HCFG, connected_device_speed_);
 
     // Determine if the port is full speed
-    bool is_hs = port_speed == USB_SPEED::HIGH_SPEED;
+    bool is_hs = connected_device_speed_ == USB_SPEED::HIGH_SPEED;
 
     // Do a port reset again
     port_reset(is_hs);
@@ -278,9 +283,6 @@ namespace usb
       endpt_type | endpt_dir | OTG_HCCHAR::MCNT0 | device_addr << OTG_HCCHAR::DAD_BIT
     );
 
-    if(connected_device_speed == USB_SPEED::LOW_SPEED)
-      set_bits(usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCCHAR, OTG_HCCHAR::LSDEV);
-
     // Enable the channel
     set_bits(usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCCHAR, OTG_HCCHAR::CHENA);
 
@@ -308,7 +310,7 @@ namespace usb
     )
     {
       // Return failure if a transaction error occurs
-      if(
+      if (
         test_bits(
           usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT, 
           OTG_HCINT::TXERR
@@ -320,53 +322,63 @@ namespace usb
     return true;
   }
 
-  USB::GRXSTSP USB::read_FIFO(USB_CHANNEL ch)
+  bool USB::read_FIFO(USB_CHANNEL ch, USB::GRXSTSP& data)
   {
-    USB::GRXSTSP data;
-    
-    // Test whether new read FIFO data is actually available
-    if(!test_bits(usb_regs->OTG_GINTSTS, OTG_GINTSTS::RXFLVL))
-      return data;
-
-    // Get the FIFO status from the GRXSTSP register
-    std::uint32_t fifo_status = usb_regs->OTG_GRXSTSP;
-
-    // Get the channel number 
-    data.CHNUM  = fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::CHNUM_MASK);
-    // Get the number of bytes
-    data.NBYTES = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::BCNT_MASK)) >> global_vars::FOUR;
-    // Get the data PID
-    data.DPID   = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::DPID_MASK)) >> global_vars::FIFTEEN;
-    // Get the packet status
-    data.PKTSTS = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::PKTSTS_MASK)) >> global_vars::SEVENTEEN;
-
-    // The start of the channel fifo
-    volatile std::uint32_t* ch_fifo_start = reinterpret_cast<volatile std::uint32_t*>(
-      addresses::USB_OTG_FS + OFFSET::FIFO + ch * OFFSET::FIFO
-    );
-
-    // Get the number of words to read, if the number of bytes is not divisible by 4, add 1 to the number of words
-    std::uint32_t words_read = data.NBYTES / global_vars::FOUR;
-    if(data.NBYTES % global_vars::FOUR != 0)
-      words_read++;
-
-    // Read the words from the channel fifo
-    for(std::uint32_t i = 0; i < words_read; i++)
+    while(true)
     {
-      // read/pop the upper most value of the channels fifo
-      data.bytes[i] = *ch_fifo_start;
+      // Test whether new read FIFO data is actually available
+      while(!test_bits(usb_regs->OTG_GINTSTS, OTG_GINTSTS::RXFLVL))
+      {
+        if (
+          test_bits(usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT, OTG_HCINT::STALL) ||
+          test_bits(usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT, OTG_HCINT::TXERR) ||
+          test_bits(usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT, OTG_HCINT::BBERR) ||
+          test_bits(usb_regs->OTG_HOST_CHANNEL[static_cast<std::uint32_t>(ch)].OTG_HCINT, OTG_HCINT::DTERR)
+        )
+          return false;
+        // TODO: implement a timeout that polls for a specific time period to be over and return false if so
+        // if (timer()) return false;
+      }
+
+      // Get the FIFO status from the GRXSTSP register
+      std::uint32_t fifo_status = usb_regs->OTG_GRXSTSP;
+
+      // Check the packet status
+      std::uint32_t PKTSTS = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::PKTSTS_MASK)) >> OTG_GRXSTSP::PKTSTS_OFFSET;
+
+      if (PKTSTS == OTG_GRXSTSP_PKTSTS::TRANSFER_COMPLETED)
+        return true;
+      
+      std::uint32_t read_channel = fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::CHNUM_MASK);
+      
+      if (PKTSTS == OTG_GRXSTSP_PKTSTS::DATA_TOGGLE_ERROR || PKTSTS == OTG_GRXSTSP_PKTSTS::CHANNEL_HALTED || ch != read_channel)
+        break;
+      
+      // Get the number of bytes for this sub package read
+      std::uint32_t NBYTES = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::BCNT_MASK)) >> OTG_GRXSTSP::BCNT_OFFSET;      
+      // Add to overall number of bytes in total transfer
+      data.TRANSFER_NBYTES += NBYTES;
+      // Get the data PID
+      data.DPID = (fifo_status & static_cast<std::uint32_t>(OTG_GRXSTSP::DPID_MASK)) >> OTG_GRXSTSP::DPID_OFFSET;
+
+      //// The start of the channel fifo
+      volatile std::uint32_t* ch_fifo_start = reinterpret_cast<volatile std::uint32_t*>(
+        addresses::USB_OTG_FS + OFFSET::FIFO + ch * OFFSET::FIFO
+      );
+
+      // Get the number of words to read, if the number of bytes is not divisible by 4, add 1 to the number of words
+      std::uint32_t words_read = NBYTES / global_vars::FOUR;
+      if(NBYTES % global_vars::FOUR != 0)
+        words_read++;
+
+      // Read the words from the channel fifo
+      for(std::uint32_t i = 0; i < words_read; i++)
+      {
+        // read/pop the upper most value of the channels fifo
+        data.bytes[i] = *ch_fifo_start;
+      }
     }
-
-    // Orientate around the 
-    //// Keep popping the FIFO until it is empty
-    //while (
-    //  test_bits(usb_regs->OTG_GINTSTS, OTG_GINTSTS::RXFLVL)
-    //)
-    //{
-    //  std::uint32_t fifo_status = usb_regs->OTG_GRXSTSP;
-    //}
-
-    return data;
+    return false;
   }
 
   void USB::clear_hcint(USB_CHANNEL ch)
@@ -391,17 +403,37 @@ namespace usb
     return write_FIFO(ch, request_words, global_vars::TWO);
   }
 
-  void USB::connect_to_keyboard()
+  bool USB::set_address_transaction(USB_CHANNEL ch)
   {
+    // Initialize an empty setup packet words 0 and 1
+    std::uint32_t request_words[global_vars::TWO] = {EMPTY_REQUEST_WORD, EMPTY_REQUEST_WORD};
+
+    // Create the first word of the setup packet to send in nonperiodic FIFO
+    request_words[global_vars::ZERO] = bRequest::SetAddress | global_vars::ONE << FieldOffset::wValueLowByte;
+
+    return write_FIFO(ch, request_words, global_vars::TWO);
+  }
+
+  bool USB::connect_to_keyboard()
+  {
+
+    /** Do a Setup transaction */
+
     // Initialize the setup control OUT channel
     init_channel(
-      USB_CHANNEL::CH_0, TRANSFERSIZE::SETUP, PACKETCOUNT::MIN, 
+      USB_CHANNEL::CH_0, TRANSFERSIZE::DEFAULT, PACKETCOUNT::MIN, 
       DATA_PID::SETUP, MAXPACKETSIZE::SETUP, EPNUMBER::ZERO, 
       ENDPOINT_DIRECTION::OUT, ENDPOINT_TYPE::CONTROL, DEVICE_ADDRESS::ZERO
     );
 
     // Make a setup transaction
     setup_transaction(USB_CHANNEL::CH_0);
+
+    // Wait for the setup response to be received
+    basic_timer_.wait_for(
+      DELAY::FS::RESET,  // Try if works with delay TRANSACTION
+      basic_timer::DURATION::MILLI_SECONDS
+    );
 
     // Initialize the setup control IN channel
     init_channel(
@@ -412,12 +444,17 @@ namespace usb
 
     // Wait for the setup response to be received
     basic_timer_.wait_for(
-      DELAY::FS::RESET, 
+      DELAY::FS::RESET,  // Try if works with delay TRANSACTION
       basic_timer::DURATION::MILLI_SECONDS
     );
 
     // Read the setup response from the FIFO
-    USB::GRXSTSP setup_response = read_FIFO(USB_CHANNEL::CH_1);
+    USB::GRXSTSP setup_response;
+    
+    bool trnsctn_wrkd = read_FIFO(USB_CHANNEL::CH_1, setup_response);
+
+    if (!trnsctn_wrkd)
+      return false;
 
     // Standard Device Descriptor byte 
     std::uint32_t max_pckt_sz = setup_response.bytes[global_vars::ONE] >> global_vars::TWENTY_FOUR;
@@ -433,14 +470,54 @@ namespace usb
       ENDPOINT_DIRECTION::OUT, ENDPOINT_TYPE::CONTROL, DEVICE_ADDRESS::ZERO
     );
 
+    // Wait for the setup response to be received
+    basic_timer_.wait_for(
+      DELAY::FS::RESET,  // Try if works with delay TRANSACTION
+      basic_timer::DURATION::MILLI_SECONDS
+    );
+
     // Clear the HCINT interrupts for new packet transfers
     clear_hcint(USB_CHANNEL::CH_0);
 
-    // TODO: Do the set address request
-    
+    /** Do the set address transaction */
+
+    // Initialize the setup control OUT channel
+    init_channel(
+      USB_CHANNEL::CH_0, TRANSFERSIZE::DEFAULT, PACKETCOUNT::MIN, 
+      DATA_PID::SETUP, max_pckt_sz, EPNUMBER::ZERO, 
+      ENDPOINT_DIRECTION::OUT, ENDPOINT_TYPE::CONTROL, DEVICE_ADDRESS::ZERO
+    );
+
+    // Do the set address request
+    set_address_transaction(USB_CHANNEL::CH_0);
+
+    // Wait for transaction to finish
+    basic_timer_.wait_for(DELAY::FS::TRANSACTION, basic_timer::DURATION::MILLI_SECONDS);
+
+    // Initialize the setup control IN channel
+    init_channel(
+      USB_CHANNEL::CH_1, TRANSFERSIZE::INTERRUPT_IN, PACKETCOUNT::MIN, 
+      DATA_PID::DATA1, max_pckt_sz, EPNUMBER::ZERO, 
+      ENDPOINT_DIRECTION::IN, ENDPOINT_TYPE::CONTROL, DEVICE_ADDRESS::ZERO
+    );
+
+    // Wait for the set address response to be received
+    basic_timer_.wait_for(DELAY::FS::TRANSACTION, basic_timer::DURATION::MILLI_SECONDS); // Try if works with delay RESET if doesnt work
+
+    // Likely no fifo read after set address transaction
+    //// !!!! size of set_addr_response should be zero so check how this one works 
+    //// Read the setup response from the FIFO
+    //USB::GRXSTSP set_addr_response; 
+    //// Read set address response
+    //trnsctn_wrkd = read_FIFO(USB_CHANNEL::CH_1, set_addr_response);
+    //if (!trnsctn_wrkd)
+    //  return false;
+
+    // Clear the HCINT interrupts for new packet transfers
+    clear_hcint(USB_CHANNEL::CH_0);
+    clear_hcint(USB_CHANNEL::CH_1);
+
+    return true;
   }
 
 }
-
-
-// !!! TODO: FINISH the fifo read bookkeeping properly

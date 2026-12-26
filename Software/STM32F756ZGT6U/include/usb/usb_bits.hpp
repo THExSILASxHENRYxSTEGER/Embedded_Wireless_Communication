@@ -66,10 +66,12 @@ namespace usb
     namespace FS
     {
       constexpr std::uint32_t RESET = 150;
+      constexpr std::uint32_t TRANSACTION = 50;
     }
     namespace HS
     {
       constexpr std::uint32_t RESET = 500;
+      constexpr std::uint32_t TRANSACTION = 200;
     }
     constexpr std::uint32_t USB_MODE = 500;
   }
@@ -326,10 +328,26 @@ namespace usb
    */
   enum class OTG_GRXSTSP : std::uint32_t
   {
-    CHNUM_MASK  = 0xF,
-    BCNT_MASK   = 0x7FF0,
-    DPID_MASK   = 0x18000,
-    PKTSTS_MASK = 0x1E0000,
+    CHNUM_MASK    = 0xF,
+    BCNT_OFFSET   = 4,
+    BCNT_MASK     = 0x7FF0,
+    DPID_OFFSET   = 15,
+    DPID_MASK     = 0x18000,
+    PKTSTS_OFFSET = 17,
+    PKTSTS_MASK   = 0x1E0000,
+  };
+
+  /**
+   * @brief OTG_GRXSTSP_PKTSTS bits (RM0385).
+   *
+   * Use these values to check the PKTSTS field of the OTG_GRXSTSP register.
+   */
+  enum class OTG_GRXSTSP_PKTSTS : std::uint32_t
+  {
+    PACKET_RECEIVED    = 0x2,
+    TRANSFER_COMPLETED = 0x3,
+    DATA_TOGGLE_ERROR  = 0x5,
+    CHANNEL_HALTED     = 0x7,
   };
 
   /**
@@ -937,7 +955,7 @@ namespace usb
    namespace TRANSFERSIZE
    {
     constexpr std::uint32_t EMPTY = 0;
-    constexpr std::uint32_t SETUP = 8;
+    constexpr std::uint32_t DEFAULT = 8;
     constexpr std::uint32_t INTERRUPT_IN = 8;
     constexpr std::uint32_t CONTROL_IN = 0;
    }
